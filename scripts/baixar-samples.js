@@ -4,6 +4,7 @@
 // Uso (precisa de Node 18+, git e ffmpeg):   node scripts/baixar-samples.js
 // Opções:  --src <pasta>   usa uma pasta que já tem <instrumento>/*.mp3 (não clona o GitHub)
 //          --sem-tone      não baixa o Tone.js
+//          --sem-aco       não baixa o violão de aço (SoundFont FluidR3_GM)
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -56,7 +57,43 @@ fs.writeFileSync(path.join(out, 'LICENCA.txt'),
   'Os arquivos aqui foram convertidos para mono/MP3 (' + BITRATE + ') para o app ficar mais leve.\n');
 console.log('Total dos sons: ' + (total / 1024 / 1024).toFixed(1) + ' MB');
 
+// Violão de AÇO: o tonejs-instruments só tem violões de nylon, então o de aço vem do SoundFont FluidR3_GM
+// ("Acoustic Guitar (steel)") publicado em https://github.com/gleitz/midi-js-soundfonts (arquivo .js com as notas em base64).
+async function baixarAco() {
+  const urls = ['https://gleitz.github.io/midi-js-soundfonts/FluidR3_GM/acoustic_guitar_steel-mp3.js',
+                'https://cdn.jsdelivr.net/gh/gleitz/midi-js-soundfonts@gh-pages/FluidR3_GM/acoustic_guitar_steel-mp3.js'];
+  let txt = null;
+  for (const u of urls) { try { const r = await fetch(u); if (r.ok) { txt = await r.text(); break; } } catch (e) {} }
+  if (!txt) throw new Error('Não consegui baixar o SoundFont do violão de aço');
+  const FL = { Ab: 'G#', Bb: 'A#', Db: 'C#', Eb: 'D#', Gb: 'F#' };
+  const dst = path.join(out, 'guitar-steel');
+  fs.rmSync(dst, { recursive: true, force: true });
+  fs.mkdirSync(dst, { recursive: true });
+  const re = /"([A-G][b#]?)(\d)"\s*:\s*"data:audio\/[a-z0-9+.-]+;base64,([^"]+)"/g;
+  const idx = {}; let m, bytes = 0;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'steel-'));
+  while ((m = re.exec(txt))) {
+    const o = +m[2]; if (o < 2 || o > 6) continue;                       // só a faixa do violão (E2 a B6)
+    const chave = (FL[m[1]] || m[1]) + o;                                // ex.: A#3
+    const nome = chave.replace('#', 's');                                // ex.: As3
+    const raw = path.join(tmp, nome + '.src');
+    fs.writeFileSync(raw, Buffer.from(m[3], 'base64'));
+    const dest = path.join(dst, nome + '.mp3');
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', raw, '-ac', '1', '-ar', '44100', '-c:a', 'libmp3lame', '-b:a', BITRATE, dest]);
+    idx[chave] = nome + '.mp3'; bytes += fs.statSync(dest).size;
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (!Object.keys(idx).length) throw new Error('SoundFont sem notas reconhecidas');
+  fs.writeFileSync(path.join(dst, 'index.json'), JSON.stringify(idx, null, 1) + '\n');
+  fs.appendFileSync(path.join(out, 'LICENCA.txt'),
+    '\nViolão de aço: SoundFont FluidR3_GM (Frank Wen) distribuído em MP3 pelo projeto midi-js-soundfonts (Benjamin Gleitzman):\n' +
+    'https://github.com/gleitz/midi-js-soundfonts  (veja a licença do FluidR3_GM no repositório).\n' +
+    'Convertido para mono/MP3 (' + BITRATE + ') só com as oitavas 2 a 6.\n');
+  console.log('guitar-steel:', Object.keys(idx).length, 'notas,', (bytes / 1024 / 1024).toFixed(1) + ' MB');
+}
+
 (async () => {
+  if (!args.includes('--sem-aco')) await baixarAco();
   if (args.includes('--sem-tone')) return;
   const url = 'https://cdn.jsdelivr.net/npm/tone@' + TONE_VERSION + '/build/Tone.js';
   const r = await fetch(url);
