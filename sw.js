@@ -1,5 +1,5 @@
 // Mude este número a CADA publicação nova no GitHub (v3 -> v4 -> v5...)
-const CACHE_NAME = 'digitahinos-fingerstyle-v10';
+const CACHE_NAME = 'digitahinos-fingerstyle-v11';
 const CORE = ['./', './index.html', './manifest.json', './pro-config.js'];
 const EXTRA = [
   './vendor/Tone.js',
@@ -48,11 +48,13 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // Soundfonts antigos: rede primeiro
-  if (url.hostname === 'gleitz.github.io') {
+  // SoundFont do violão de aço (arquivo grande e imutável): cache primeiro
+  if (url.hostname === 'gleitz.github.io' || (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/gleitz/'))) {
     event.respondWith(
-      fetch(req).then(res => { const c = res.clone(); caches.open(CACHE_NAME).then(ca => ca.put(req, c)); return res; })
-                .catch(() => caches.match(req))
+      caches.match(req).then(cached => cached || fetch(req).then(res => {
+        if (res && (res.status === 200 || res.type === 'opaque')) { const c = res.clone(); caches.open(CACHE_NAME).then(ca => ca.put(req, c)); }
+        return res;
+      }))
     );
     return;
   }

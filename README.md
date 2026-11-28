@@ -27,3 +27,9 @@ O arquivo `hinos/cifras.json` traz as cifras do Hinário 5 (CCB) já alinhadas a
 - **Sons dentro do app (recomendado):** no GitHub vá em **Actions → "Baixar sons do violão (rodar 1 vez)" → Run workflow**. Ele baixa os sons originais (aço e nylon), converte para mono/MP3 leve e grava as pastas `samples/` e `vendor/` (Tone.js) no repositório. Depois disso, mude o número do `CACHE_NAME` no `sw.js` e gere o app de novo (o APK passa a levar os sons). Também dá para rodar no PC: `node scripts/baixar-samples.js` (precisa de Node, git e ffmpeg). Sem a pasta `samples/`, o app baixa da internet na 1ª vez (a lista de notas fica guardada no aparelho e as gravações no cache).
 - `vendor/Tone.js` (versão 14.8.49) já está incluído: o app funciona sem depender do CDN.
 - Créditos dos sons: tonejs-instruments, CC-BY 3.0 (https://github.com/nbrosowsky/tonejs-instruments).
+
+## Sons do violão, adornos e letra
+- **Três sons:** "Violão de nylon (clássico)" e "Violão de nylon (acústico)" (os dois do tonejs-instruments, ambos de nylon) e **"Violão de aço"**, que vem do SoundFont FluidR3_GM ("Acoustic Guitar (steel)"). Para o de aço ficar dentro do app, rode de novo o workflow **"Baixar sons do violão"** (ele cria `samples/guitar-steel/`); sem isso o app baixa o SoundFont da internet na 1ª vez e guarda no cache.
+- **Ligado (H) e puxada (P):** um toque mínimo da nota de origem (corda solta ou casa anterior) cerca de 50 ms antes, e a nota de destino forte. **Slide (sl.):** a nota de destino nasce na altura da casa de origem e desliza até a casa final em ~0,14 s. Os valores estão em `VG_ORN` no `index.html` (`pre`, `ghost`, `boost`, `glide`).
+- **Letra:** lida do MusicXML (todos os versos) e escrita abaixo da tablatura, uma linha por verso, alinhada à nota. Vale na tela e no PDF; em **Opções → Letra** dá para ocultar.
+
