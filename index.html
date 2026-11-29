@@ -3432,6 +3432,7 @@ if (btnRecord) {
     });
 }
 
+let recTap = null, recExt = 'webm';
 async function startUltraHDRecording() {
     try {
         recordedChunks = [];
@@ -3457,29 +3458,31 @@ async function startUltraHDRecording() {
 
         const stream = recordCanvas.captureStream(60); // 60 FPS fluídos
 
-        // Adiciona o áudio do Tone.js sincronizado
-        if (Tone && Tone.getDestination) {
-            try {
-                const dest = Tone.context.createMediaStreamDestination();
-                Tone.getDestination().connect(dest);
-                const audioTrack = dest.stream.getAudioTracks()[0];
-                if (audioTrack) {
-                    stream.addTrack(audioTrack);
-                }
-            } catch (e) {
-                console.warn("Áudio não integrado:", e);
-            }
+        // Adiciona o áudio do Tone.js sincronizado.
+        // IMPORTANTE: usar Tone.getContext() (o contexto atual, criado no <head> com latência "playback");
+        // Tone.context aponta para o contexto antigo e dava "different audio context" (vídeo sem som).
+        let hasAudio = false;
+        try {
+            const rc = Tone.getContext();
+            if (rc.rawContext.state !== 'running') { try { await rc.rawContext.resume(); } catch (e) {} }
+            const dest = rc.rawContext.createMediaStreamDestination();
+            Tone.getDestination().connect(dest);
+            recTap = dest;
+            const audioTrack = dest.stream.getAudioTracks()[0];
+            if (audioTrack) { stream.addTrack(audioTrack); hasAudio = true; }
+        } catch (e) {
+            console.warn("Áudio não integrado:", e);
         }
+        if (!hasAudio) toast("Atenção: não consegui capturar o áudio; o vídeo pode ficar sem som.", "error");
 
         // Bitrate aumentado para 12 Mbps (Qualidadde de vídeo profissional sem pixelar)
-        const options = { 
-            mimeType: 'video/webm; codecs=vp9,opus',
-            videoBitsPerSecond: 12000000 
-        };
-        
-        if (!MediaRecorder.isTypeSupported(options.mimeType)) {
-            options.mimeType = 'video/webm';
-        }
+        // MP4 (H.264 + AAC) abre em qualquer celular, galeria e WhatsApp; se o aparelho não gravar MP4, cai no WebM
+        const mimes = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4',
+                       'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+        const options = { videoBitsPerSecond: 12000000, audioBitsPerSecond: 192000 };
+        options.mimeType = mimes.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
+        if (!options.mimeType) delete options.mimeType;
+        recExt = (options.mimeType || '').indexOf('mp4') >= 0 ? 'mp4' : 'webm';
 
         mediaRecorder = new MediaRecorder(stream, options);
 
@@ -3491,13 +3494,14 @@ async function startUltraHDRecording() {
 
         mediaRecorder.onstop = () => {
             clearInterval(renderInterval);
-            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            try { if (recTap) { Tone.getDestination().disconnect(recTap); recTap = null; } } catch (e) {}
+            const blob = new Blob(recordedChunks, { type: recExt === 'mp4' ? 'video/mp4' : 'video/webm' });
             const url = URL.createObjectURL(blob);
             
             const a = document.createElement('a');
             a.style.display = 'none';
             a.href = url;
-            a.download = `fingerstyle-${VIEW}-${Date.now()}.webm`;
+            a.download = `fingerstyle-${VIEW}-${Date.now()}.${recExt}`;
             document.body.appendChild(a);
             a.click();
             
